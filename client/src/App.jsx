@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
-import { login as apiLogin, setToken, fetchVentas, getUsers, getRoles, saveUser, removeUser, saveRole, fetchVariaciones } from "./api";
+import { login as apiLogin, setToken, fetchVentas, getUsers, getRoles, saveUser, removeUser, saveRole, fetchVariaciones, getConfig, saveConfig as saveConfigApi } from "./api";
 
 const SUCURSALES = ["24SET","MENDO","MUÑE","SAL"];
 const SUC_COLORS = { "24SET":"#4ade80","MENDO":"#60a5fa","MUÑE":"#facc15","SAL":"#f87171" };
@@ -88,6 +88,22 @@ const addDays = (s,n)=>{ const d=new Date(s); d.setDate(d.getDate()+n); return d
 const fmtDate = iso => { const [y,m,d]=iso.split("-"); return `${d}/${m}/${y}`; };
 const dayName = iso => new Date(iso+"T12:00:00").toLocaleDateString("es-AR",{weekday:"long"});
 const cap = s => s.charAt(0).toUpperCase()+s.slice(1);
+
+// --- Criterio de comparación con el año anterior ---
+const CRITERIOS = {
+  dia_semana:  { label:"Mismo día de semana", detalle:"Mismo día de la semana del año anterior (fecha − 364 días)" },
+  misma_fecha: { label:"Misma fecha",         detalle:"Misma fecha del año anterior (mismo día y mes)" },
+};
+// Misma fecha del año anterior. Si el día no existe (29/02), cae al último día de ese mes.
+const mismaFechaAnioAnterior = iso => {
+  const [y,m,d] = iso.split("-").map(Number);
+  const prev = y-1;
+  const ultimoDia = new Date(prev, m, 0).getDate();
+  const dd = Math.min(d, ultimoDia);
+  return `${prev}-${String(m).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
+};
+const fechaReferencia = (iso, criterio) =>
+  criterio==="misma_fecha" ? mismaFechaAnioAnterior(iso) : addDays(iso,-364);
 
 function rowCells(line){ return line.split("|").map(c=>c.replace(/\*/g,"").trim()).filter((c,i,arr)=>!(i===0&&c==="")&&!(i===arr.length-1&&c==="")); }
 function tableRows(text){
@@ -240,6 +256,8 @@ export default function App(){
   const [loginErr,setLoginErr] = useState("");
   const [vista,setVista]   = useState("diario");
   const [fecha,setFecha]   = useState(today());
+  const [criterio,setCriterio] = useState("dia_semana");
+  const [guardandoCrit,setGuardandoCrit] = useState(false);
 
   const [loading,setLoading] = useState(false);
   const [step,setStep]     = useState("");
@@ -274,15 +292,28 @@ export default function App(){
     setAuth({ user:lu.trim().toLowerCase(), role:r.role, sucursal:r.sucursal, label:r.label });
     const rr = await getRoles();
     if(rr.ok) setRoles(rr.roles);
+    try { const cf = await getConfig(); if(cf.ok && cf.config?.criterio) setCriterio(cf.config.criterio); } catch(e){}
     const rolVistas = rr.ok ? (rr.roles[r.role]?.vistas||["diario"]) : ["diario"];
     setVista(rolVistas[0]||"diario");
+  }
+
+  // Solo admin: cambia el criterio y lo guarda en el servidor para todos los usuarios.
+  async function cambiarCriterio(nuevo){
+    const previo = criterio;
+    setCriterio(nuevo);
+    setGuardandoCrit(true);
+    try {
+      const r = await saveConfigApi(nuevo);
+      if(!r.ok){ setCriterio(previo); setError(r.error||"No se pudo guardar el criterio"); }
+    } catch(e){ setCriterio(previo); setError(e.message); }
+    setGuardandoCrit(false);
   }
 
   const load = useCallback(async()=>{
     if(!auth) return;
     setLoading(true); setError(""); setData(null);
     const suc = auth.role==="encargado" ? auth.sucursal : "";
-    const fechaRef = addDays(fecha,-364);
+    const fechaRef = fechaReferencia(fecha, criterio);
     try {
       setStep("Cargando unidades…");
       const [uHoy,uRef] = await Promise.all([ getUnidadesDia(fecha,suc), getUnidadesDia(fechaRef,suc) ]);
@@ -306,9 +337,9 @@ export default function App(){
       setUltimaAct(ahoraArg().str);
     } catch(e){ setError(e.message); }
     setLoading(false); setStep("");
-  },[auth,fecha,vista]);
+  },[auth,fecha,vista,criterio]);
 
-  useEffect(()=>{ if(auth) load(); },[auth,fecha,vista]);
+  useEffect(()=>{ if(auth) load(); },[auth,fecha,vista,criterio]);
 
   // Auto-actualización cada 10 minutos
   useEffect(()=>{
@@ -372,6 +403,15 @@ export default function App(){
           </div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+          {isAdmin && (
+            <label style={{display:"flex",alignItems:"center",gap:6}} title="Con qué día del año anterior se compara. Aplica a todos los usuarios.">
+              <span style={{fontSize:11,color:"#64748b"}}>Comparar con</span>
+              <select value={criterio} onChange={e=>cambiarCriterio(e.target.value)} disabled={guardandoCrit||loading}
+                style={{background:"#1e293b",border:"1px solid #334155",borderRadius:7,padding:"6px 10px",color:"#e2e8f0",fontSize:12,cursor:"pointer",outline:"none"}}>
+                {Object.entries(CRITERIOS).map(([k,v])=>(<option key={k} value={k} title={v.detalle}>{v.label}</option>))}
+              </select>
+            </label>
+          )}
           <button onClick={load} disabled={loading} style={{background:"#1e293b",border:"1px solid #334155",borderRadius:7,padding:"6px 12px",color:"#94a3b8",fontSize:12,cursor:"pointer"}}>↺ {loading?step||"…":"actualizar"}</button>
           <button onClick={()=>{setToken(null);setAuth(null);}} style={{background:"#dc2626",border:"none",borderRadius:7,padding:"6px 14px",color:"#fff",fontSize:12,fontWeight:600,cursor:"pointer"}}>salir</button>
         </div>

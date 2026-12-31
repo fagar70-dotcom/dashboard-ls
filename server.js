@@ -14,9 +14,15 @@ const API_BASE = "https://lasorpresa.osweb.com.ar/api/index.php";
 const API_KEY  = process.env.GESTION_API_KEY;
 const USERS_FILE = path.join(__dirname, "users.json");
 const ROLES_FILE = path.join(__dirname, "roles.json");
+const CONFIG_FILE = path.join(__dirname, "config.json");
 
 const SUCURSALES = ["24SET", "MENDO", "MUÑE", "SAL"];
 const VISTAS_VALIDAS = ["diario", "montos", "metricas", "clima", "ranking", "vendedores"];
+// Criterio de comparacion con el ano anterior:
+//   dia_semana  = mismo dia de la semana del ano anterior (fecha - 364 dias)
+//   misma_fecha = misma fecha del ano anterior (mismo dia y mes)
+const CRITERIOS_VALIDOS = ["dia_semana", "misma_fecha"];
+const CRITERIO_DEFAULT = "dia_semana";
 
 function loadRoles() {
   try { return JSON.parse(fs.readFileSync(ROLES_FILE, "utf8")); }
@@ -42,6 +48,20 @@ function loadUsers() {
 }
 function saveUsers(users) { fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8"); }
 let USERS = loadUsers();
+
+function loadConfig() {
+  try {
+    const c = JSON.parse(fs.readFileSync(CONFIG_FILE, "utf8"));
+    if (!CRITERIOS_VALIDOS.includes(c.criterio)) c.criterio = CRITERIO_DEFAULT;
+    return c;
+  } catch {
+    const def = { criterio: CRITERIO_DEFAULT };
+    saveConfig(def);
+    return def;
+  }
+}
+function saveConfig(c) { fs.writeFileSync(CONFIG_FILE, JSON.stringify(c, null, 2), "utf8"); }
+let CONFIG = loadConfig();
 
 const sessions = {};
 const makeToken = () => Math.random().toString(36).slice(2) + Date.now().toString(36);
@@ -80,6 +100,18 @@ app.put("/api/roles/:rol", auth, adminOnly, (req, res) => {
   if (verMontos !== undefined) r.verMontos = !!verMontos;
   saveRoles(ROLES);
   res.json({ ok: true });
+});
+
+// Criterio de comparacion: lo lee cualquier usuario logueado, lo cambia solo el admin.
+app.get("/api/config", auth, (req, res) => res.json({ ok: true, config: CONFIG }));
+
+app.put("/api/config", auth, adminOnly, (req, res) => {
+  const { criterio } = req.body || {};
+  if (!CRITERIOS_VALIDOS.includes(criterio))
+    return res.status(400).json({ ok: false, error: "Criterio invalido" });
+  CONFIG = { ...CONFIG, criterio };
+  saveConfig(CONFIG);
+  res.json({ ok: true, config: CONFIG });
 });
 
 app.get("/api/users", auth, adminOnly, (req, res) => {

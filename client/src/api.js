@@ -30,6 +30,15 @@ export async function fetchVariaciones(fecha_desde, fecha_fin) {
   return r.json();
 }
 
+export async function getConfig() {
+  const r = await fetch("/api/config", { headers: headers() });
+  return r.json();
+}
+export async function saveConfig(criterio) {
+  const r = await fetch("/api/config", { method: "PUT", headers: headers(), body: JSON.stringify({ criterio }) });
+  return r.json();
+}
+
 export async function getRoles() {
   const r = await fetch("/api/roles", { headers: headers() });
   return r.json();
