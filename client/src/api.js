@@ -56,6 +56,11 @@ export async function saveUser(user, data) {
   const r = await fetch(`/api/users/${encodeURIComponent(user)}`, { method: "PUT", headers: headers(), body: JSON.stringify(data) });
   return r.json();
 }
+export async function exportUsers() {
+  const r = await fetch("/api/users/export", { headers: headers() });
+  if (!r.ok) throw new Error("No se pudo generar el respaldo");
+  return r.text();
+}
 export async function removeUser(user) {
   const r = await fetch(`/api/users/${encodeURIComponent(user)}`, { method: "DELETE", headers: headers() });
   return r.json();

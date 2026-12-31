@@ -1,5 +1,5 @@
 import { useState, useEffect, useLayoutEffect, useCallback, useRef } from "react";
-import { login as apiLogin, setToken, fetchVentas, getUsers, getRoles, saveUser, removeUser, saveRole, fetchVariaciones, getConfig, saveConfig as saveConfigApi } from "./api";
+import { login as apiLogin, setToken, fetchVentas, getUsers, getRoles, saveUser, removeUser, saveRole, fetchVariaciones, getConfig, saveConfig as saveConfigApi, exportUsers } from "./api";
 
 const SUCURSALES = ["24SET","MENDO","MUÑE","SAL"];
 const SUC_COLORS = { "24SET":"#4ade80","MENDO":"#60a5fa","MUÑE":"#facc15","SAL":"#f87171" };
@@ -1138,6 +1138,7 @@ function ordenUsuarios(users){
 
 function UsuariosPanel({roles,users,setUsers,c}){
   const [editing,setEditing]=useState(null);
+  const [avisoResp,setAvisoResp]=useState("");
   const [form,setForm]=useState(null);
   const [verP,setVerP]=useState(false);
   const [movil,setMovil]=useState(typeof window!=="undefined" && window.innerWidth<700);
@@ -1167,12 +1168,30 @@ function UsuariosPanel({roles,users,setUsers,c}){
 
   const inp={background:"#0f172a",border:"1px solid #334155",borderRadius:7,padding:"7px 10px",color:"#f1f5f9",fontSize:13,outline:"none",width:"100%",boxSizing:"border-box"};
 
+  // Descarga users.json con las contrasenias hasheadas, para poder commitearlo
+  // y que un deploy restaure exactamente estos usuarios.
+  async function descargarRespaldo(){
+    setAvisoResp("");
+    try{
+      const txt = await exportUsers();
+      const url = URL.createObjectURL(new Blob([txt],{type:"application/json"}));
+      const a = document.createElement("a");
+      a.href = url; a.download = "users.json";
+      document.body.appendChild(a); a.click(); a.remove();
+      URL.revokeObjectURL(url);
+      setAvisoResp("Respaldo descargado. Pasaselo a quien mantiene el repo para que sobreviva al proximo deploy.");
+    }catch(e){ setAvisoResp("No se pudo descargar el respaldo: "+e.message); }
+  }
+
   return (
     <div>
       <div style={{display:"flex",justifyContent:"space-between",alignItems:"center",marginBottom:12,gap:8,flexWrap:"wrap"}}>
         <div style={{fontSize:13,color:"#64748b",flex:1,minWidth:160}}>Cada usuario hereda los permisos de su rol. Acá asignás credenciales, rol y sucursal.</div>
+        {!editing&&<button onClick={descargarRespaldo} title="Descarga users.json con las contrase\u00f1as hasheadas, para guardarlo en el repo"
+          style={{background:"transparent",border:"1px solid #334155",borderRadius:7,padding:"7px 14px",color:"#94a3b8",fontSize:13,cursor:"pointer"}}>\u2b07 Respaldo</button>}
         {!editing&&<button onClick={startNew} style={{background:"#3b82f6",border:"none",borderRadius:7,padding:"7px 14px",color:"#fff",fontSize:13,fontWeight:600,cursor:"pointer"}}>+ Nuevo usuario</button>}
       </div>
+      {avisoResp&&<div style={{fontSize:12,color:"#94a3b8",marginBottom:10}}>{avisoResp}</div>}
 
       {editing&&form&&(
         <div style={{...c.card,marginBottom:12}}>

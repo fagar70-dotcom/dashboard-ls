@@ -1,5 +1,6 @@
 import express from "express";
 import dotenv from "dotenv";
+import bcrypt from "bcryptjs";
 import path from "path";
 import fs from "fs";
 import { fileURLToPath } from "url";
@@ -24,6 +25,10 @@ const VISTAS_VALIDAS = ["diario", "montos", "metricas", "clima", "ranking", "ven
 const CRITERIOS_VALIDOS = ["dia_semana", "misma_fecha"];
 const CRITERIO_DEFAULT = "dia_semana";
 
+// Las contrasenias se guardan hasheadas (bcrypt), nunca en texto plano.
+const esHash = v => typeof v === "string" && /^\$2[aby]\$/.test(v);
+const hashPass = p => bcrypt.hashSync(String(p), 10);
+
 function loadRoles() {
   try { return JSON.parse(fs.readFileSync(ROLES_FILE, "utf8")); }
   catch {
@@ -39,12 +44,20 @@ function saveRoles(r) { fs.writeFileSync(ROLES_FILE, JSON.stringify(r, null, 2),
 let ROLES = loadRoles();
 
 function loadUsers() {
-  try { return JSON.parse(fs.readFileSync(USERS_FILE, "utf8")); }
+  let users;
+  try { users = JSON.parse(fs.readFileSync(USERS_FILE, "utf8")); }
   catch {
-    const def = { admin: { pass: "admin123", role: "admin", sucursal: null, label: "Administrador" } };
-    saveUsers(def);
-    return def;
+    users = { admin: { pass: hashPass("admin123"), role: "admin", sucursal: null, label: "Administrador" } };
+    saveUsers(users);
+    return users;
   }
+  // Si quedo alguna clave en texto plano (archivo viejo), se hashea al arrancar.
+  let migrado = false;
+  for (const u of Object.values(users)) {
+    if (u && typeof u.pass === "string" && !esHash(u.pass)) { u.pass = hashPass(u.pass); migrado = true; }
+  }
+  if (migrado) { saveUsers(users); console.log("Contrasenias en texto plano migradas a hash"); }
+  return users;
 }
 function saveUsers(users) { fs.writeFileSync(USERS_FILE, JSON.stringify(users, null, 2), "utf8"); }
 let USERS = loadUsers();
@@ -71,7 +84,10 @@ app.post("/api/login", (req, res) => {
   const key = (user || "").trim().toLowerCase();
   const realKey = Object.keys(USERS).find(k => k.toLowerCase() === key);
   const u = realKey ? USERS[realKey] : null;
-  if (!u || u.pass !== pass) return res.status(401).json({ ok: false, error: "Credenciales inválidas" });
+  const passOk = u && (esHash(u.pass)
+    ? bcrypt.compareSync(String(pass || ""), u.pass)
+    : u.pass === pass);
+  if (!passOk) return res.status(401).json({ ok: false, error: "Credenciales inválidas" });
   const token = makeToken();
   sessions[token] = { user: realKey, ...u };
   res.json({ ok: true, token, role: u.role, sucursal: u.sucursal, label: u.label || realKey });
@@ -122,6 +138,14 @@ app.get("/api/users", auth, adminOnly, (req, res) => {
   res.json({ ok: true, users: safe });
 });
 
+// Respaldo del archivo de usuarios. Trae los hashes, no las contrasenias:
+// es seguro guardarlo en el repo y sirve para que un deploy restaure el estado actual.
+app.get("/api/users/export", auth, adminOnly, (req, res) => {
+  res.setHeader("Content-Type", "application/json; charset=utf-8");
+  res.setHeader("Content-Disposition", 'attachment; filename="users.json"');
+  res.send(JSON.stringify(USERS, null, 2));
+});
+
 app.put("/api/users/:user", auth, adminOnly, (req, res) => {
   const key = req.params.user.trim().toLowerCase();
   const { pass, role, sucursal, label } = req.body || {};
@@ -130,7 +154,7 @@ app.put("/api/users/:user", auth, adminOnly, (req, res) => {
   if (role === "encargado" && !SUCURSALES.includes(sucursal))
     return res.status(400).json({ ok: false, error: "Encargado necesita sucursal válida" });
   USERS[key] = {
-    pass: pass || existing?.pass,
+    pass: pass ? hashPass(pass) : existing?.pass,
     role: role === "admin" ? "admin" : "encargado",
     sucursal: role === "admin" ? null : sucursal,
     label: label || key,

@@ -1,8 +1,38 @@
 {
-  "admin":    { "pass": "admin123",     "role": "admin",     "sucursal": null,    "label": "Administrador" },
-  "scampos":  { "pass": "24desept147",  "role": "encargado", "sucursal": "24SET", "label": "S. Campos" },
-  "nbustos":  { "pass": "mendoza651",   "role": "encargado", "sucursal": "MENDO", "label": "N. Bustos" },
-  "epacheco": { "pass": "mendoza651",   "role": "encargado", "sucursal": "MENDO", "label": "E. Pacheco" },
-  "mpalacio": { "pass": "munecas44",    "role": "encargado", "sucursal": "MUÑE",  "label": "M. Palacio" },
-  "lcastillo":{ "pass": "alberdi145",   "role": "encargado", "sucursal": "SAL",   "label": "L. Castillo" }
+  "admin": {
+    "pass": "$2a$10$KL/s3aJn57oQGrNLzm505eQGcqtyHSw2eRQOzCSnTstaxYtJddWBi",
+    "role": "admin",
+    "sucursal": null,
+    "label": "Administrador"
+  },
+  "scampos": {
+    "pass": "$2a$10$fuLS5uXaUmvcRX2Bbpb.Uens3ZMY.1WAOKJ5foXYrx6/7V0QVQ8fe",
+    "role": "encargado",
+    "sucursal": "24SET",
+    "label": "S. Campos"
+  },
+  "nbustos": {
+    "pass": "$2a$10$8BiOpIwwXxhiEJuB4eUSMegxt7sKxXGCELPJ2iZx44gTFndMCcAP2",
+    "role": "encargado",
+    "sucursal": "MENDO",
+    "label": "N. Bustos"
+  },
+  "epacheco": {
+    "pass": "$2a$10$3QmN9StfrvxJ4e3H6YiUXeJ07AyJpGvE0MN9OnDvNMrxRmpxclK9K",
+    "role": "encargado",
+    "sucursal": "MENDO",
+    "label": "E. Pacheco"
+  },
+  "mpalacio": {
+    "pass": "$2a$10$1UAlha4U3iKHyhcLZRNSgOKTr0e/FnBRhPLaJLZHbVCU9wdziV/Ju",
+    "role": "encargado",
+    "sucursal": "MUÑE",
+    "label": "M. Palacio"
+  },
+  "lcastillo": {
+    "pass": "$2a$10$sUbJmZ27hdlNH0jFlLg.L.6JsGEAhI45Ssx0BlMkojp89wb2sQ306",
+    "role": "encargado",
+    "sucursal": "SAL",
+    "label": "L. Castillo"
+  }
 }
