@@ -102,6 +102,7 @@ const mismaFechaAnioAnterior = iso => {
   const dd = Math.min(d, ultimoDia);
   return `${prev}-${String(m).padStart(2,"0")}-${String(dd).padStart(2,"0")}`;
 };
+const critLabel = criterio => (CRITERIOS[criterio]||CRITERIOS.dia_semana).label;
 const fechaReferencia = (iso, criterio) =>
   criterio==="misma_fecha" ? mismaFechaAnioAnterior(iso) : addDays(iso,-364);
 
@@ -341,6 +342,20 @@ export default function App(){
 
   useEffect(()=>{ if(auth) load(); },[auth,fecha,vista,criterio]);
 
+  // Los encargados no eligen el criterio: lo define el admin. Se revisa cada 5 minutos
+  // para que un cambio del admin les llegue sin tener que volver a entrar.
+  useEffect(()=>{
+    if(!auth || auth.role==="admin") return;
+    const chequear = async()=>{
+      try {
+        const cf = await getConfig();
+        if(cf.ok && cf.config?.criterio) setCriterio(c => c===cf.config.criterio ? c : cf.config.criterio);
+      } catch(e){}
+    };
+    const i = setInterval(chequear, 5*60*1000);
+    return ()=>clearInterval(i);
+  },[auth]);
+
   // Auto-actualización cada 10 minutos
   useEffect(()=>{
     if(!auth) return;
@@ -403,6 +418,13 @@ export default function App(){
           </div>
         </div>
         <div style={{display:"flex",alignItems:"center",gap:8,flexWrap:"wrap"}}>
+          {!isAdmin && (
+            <div style={{display:"flex",alignItems:"center",gap:6,background:"#1e293b",border:"1px solid #334155",borderRadius:7,padding:"6px 10px"}}
+              title="Con qué día del año anterior se compara. Lo define el administrador.">
+              <span style={{fontSize:11,color:"#64748b"}}>Comparar con</span>
+              <span style={{fontSize:12,fontWeight:600,color:"#e2e8f0"}}>{critLabel(criterio)}</span>
+            </div>
+          )}
           {isAdmin && (
             <label style={{display:"flex",alignItems:"center",gap:6}} title="Con qué día del año anterior se compara. Aplica a todos los usuarios.">
               <span style={{fontSize:11,color:"#64748b"}}>Comparar con</span>
@@ -440,10 +462,10 @@ export default function App(){
           {error&&<div style={{background:"#450a0a",border:"1px solid #7f1d1d",borderRadius:8,padding:"10px 14px",color:"#fca5a5",fontSize:12,marginBottom:12}}>{error}</div>}
           {loading&&<div style={{textAlign:"center",padding:"4rem",color:"#475569",fontSize:13}}>{step||"Cargando…"}</div>}
 
-          {data&&!loading&&vista==="diario"   && <Diario data={data} fecha={fecha} auth={auth} c={c}/>}
-          {data&&!loading&&vista==="montos"    && misVistas.includes("montos")   && <Montos data={data} fecha={fecha} auth={auth} c={c}/>}
-          {data&&!loading&&vista==="metricas"  && misVistas.includes("metricas") && <Metricas data={data} fecha={fecha} auth={auth} c={c}/>}
-          {data&&!loading&&vista==="clima"     && misVistas.includes("clima")    && <Clima data={data} c={c}/>}
+          {data&&!loading&&vista==="diario"   && <Diario data={data} fecha={fecha} auth={auth} criterio={criterio} c={c}/>}
+          {data&&!loading&&vista==="montos"    && misVistas.includes("montos")   && <Montos data={data} fecha={fecha} auth={auth} criterio={criterio} c={c}/>}
+          {data&&!loading&&vista==="metricas"  && misVistas.includes("metricas") && <Metricas data={data} fecha={fecha} auth={auth} criterio={criterio} c={c}/>}
+          {data&&!loading&&vista==="clima"     && misVistas.includes("clima")    && <Clima data={data} criterio={criterio} c={c}/>}
           {data&&!loading&&vista==="ranking"   && misVistas.includes("ranking")  && <Ranking fecha={fecha} auth={auth} c={c}/>}
           {data&&!loading&&vista==="vendedores"&& misVistas.includes("vendedores")&& <Vendedores fecha={fecha} auth={auth} c={c}/>}
           {vista==="usuarios" && isAdmin && roles && <AdminPanel roles={roles} setRoles={setRoles} c={c}/>}
@@ -822,7 +844,7 @@ function Vendedores({fecha,auth,c}){
   </>);
 }
 
-function Diario({data,fecha,auth,c}){
+function Diario({data,fecha,auth,criterio,c}){
   const esEncargado = auth.role==="encargado";
   const miSuc = auth.sucursal;
   const fechaRef = data.fechaRef;
@@ -845,7 +867,7 @@ function Diario({data,fecha,auth,c}){
     {msgMeta?.tipo==="goal" && <Confetti/>}
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10,marginBottom:12}}>
       <div style={{...c.card,background:"#16261c",borderColor:"#22c55e"}}><div style={{...c.lbl,color:"#4ade80"}}>{esEncargado?"Unidades hoy":"Total hoy"}</div><div style={{...c.big,color:"#4ade80"}}>{fmt(totalHoy)}</div><div style={c.sub}>{cap(dayName(fecha))} · {esEncargado?miSuc:"unidades"}</div></div>
-      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,color:"#94a3b8"}}>{fmt(totalRef)}</div><div style={c.sub}>{fmtDate(fechaRef)}</div></div>
+      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,color:"#94a3b8"}}>{fmt(totalRef)}</div><div style={c.sub}>{fmtDate(fechaRef)}</div><div style={{...c.sub,color:"#64748b",fontSize:10,marginTop:2}}>{critLabel(criterio)}</div></div>
       <div style={c.card}><div style={c.lbl}>Variación</div><div style={{...c.big,color:signColor(varTotal)}}>{sign(varTotal)}</div><div style={c.sub}>{(totalHoy-totalRef>=0?"+":"")+fmt(totalHoy-totalRef)} u</div></div>
       {!esEncargado && <div style={c.card}><div style={c.lbl}>Mejor local</div><div style={{...c.big,fontSize:22,color:SUC_COLORS[mejor]}}>{mejor}</div><div style={c.sub}>{fmt(hoy[mejor])} u</div></div>}
       {esEncargado && <ClimaResumen ciudad={ciudadDeSucursal(miSuc)} fecha={fechaRef} c={c}/>}
@@ -865,7 +887,7 @@ function Diario({data,fecha,auth,c}){
     </div>
 
     <div style={c.card}>
-      <div style={{...c.lbl,marginBottom:10}}>Comparación de unidades por local — {fmtDate(fecha)} vs {fmtDate(fechaRef)}</div>
+      <div style={{...c.lbl,marginBottom:10}}>Comparación de unidades por local — {fmtDate(fecha)} vs {fmtDate(fechaRef)}<span style={{color:"#64748b",fontWeight:400}}> · {critLabel(criterio)}</span></div>
       <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
         <thead><tr style={{color:"#475569",fontSize:10,textTransform:"uppercase"}}>
           <td style={{padding:"7px 8px"}}>Local</td><td style={{padding:"7px 8px",textAlign:"right"}}>Hoy</td>
@@ -902,7 +924,7 @@ function Diario({data,fecha,auth,c}){
   </>);
 }
 
-function Montos({data,fecha,auth,c}){
+function Montos({data,fecha,auth,criterio,c}){
   const fechaRef=data.fechaRef;
   const ivaSuc=m=>m?(m.tipo1.importe*1.21+m.tipo2.importe):0;
   const hoy={},ref={};
@@ -915,13 +937,13 @@ function Montos({data,fecha,auth,c}){
   return (<>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(140px,1fr))",gap:10,marginBottom:12}}>
       <div style={{...c.card,background:"#16261c",borderColor:"#22c55e"}}><div style={{...c.lbl,color:"#4ade80"}}>Total c/IVA hoy</div><div style={{...c.big,color:"#4ade80"}}>{fmtM(totalHoy)}</div><div style={c.sub}>{cap(dayName(fecha))} · {fmtDate(fecha)}</div></div>
-      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,color:"#94a3b8"}}>{fmtM(totalRef)}</div><div style={c.sub}>{fmtDate(fechaRef)}</div></div>
+      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,color:"#94a3b8"}}>{fmtM(totalRef)}</div><div style={c.sub}>{fmtDate(fechaRef)}</div><div style={{...c.sub,color:"#64748b",fontSize:10,marginTop:2}}>{critLabel(criterio)}</div></div>
       <div style={c.card}><div style={c.lbl}>Variación</div><div style={{...c.big,color:signColor(varTotal)}}>{sign(varTotal)}</div><div style={c.sub}>{(totalHoy-totalRef>=0?"+":"")+fmtM(totalHoy-totalRef)}</div></div>
       <div style={c.card}><div style={c.lbl}>Mejor local</div><div style={{...c.big,fontSize:22,color:SUC_COLORS[mejor]}}>{mejor}</div><div style={c.sub}>{fmtM(hoy[mejor])}</div></div>
     </div>
 
     <div style={c.card}>
-      <div style={{...c.lbl,marginBottom:10}}>Comparación de montos por local — {fmtDate(fecha)} vs {fmtDate(fechaRef)}</div>
+      <div style={{...c.lbl,marginBottom:10}}>Comparación de montos por local — {fmtDate(fecha)} vs {fmtDate(fechaRef)}<span style={{color:"#64748b",fontWeight:400}}> · {critLabel(criterio)}</span></div>
       <table style={{width:"100%",borderCollapse:"collapse",fontSize:13}}>
         <thead><tr style={{color:"#475569",fontSize:10,textTransform:"uppercase"}}>
           <td style={{padding:"7px 8px"}}>Local</td><td style={{padding:"7px 8px",textAlign:"right"}}>Hoy c/IVA</td>
@@ -954,7 +976,7 @@ function Montos({data,fecha,auth,c}){
   </>);
 }
 
-function Metricas({data,fecha,auth,c}){
+function Metricas({data,fecha,auth,criterio,c}){
   const fechaRef=data.fechaRef;
   const tickets=(m,suc)=>{ const lin=m?(m.tipo1.lineas+m.tipo2.lineas):0; return Math.round(lin/(RATIO_TICKET[suc]||1)); };
   const ivaSuc=m=>m?(m.tipo1.importe*1.21+m.tipo2.importe):0;
@@ -974,7 +996,7 @@ function Metricas({data,fecha,auth,c}){
   return (<>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10,marginBottom:12}}>
       <div style={{...c.card,background:"#16261c",borderColor:"#22c55e"}}><div style={{...c.lbl,color:"#4ade80"}}>Hoy</div><div style={{...c.big,fontSize:20,color:"#4ade80"}}>{cap(dayName(fecha))}</div><div style={c.sub}>{fmtDate(fecha)}</div></div>
-      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,fontSize:20,color:"#94a3b8"}}>{cap(dayName(fechaRef))}</div><div style={c.sub}>{fmtDate(fechaRef)}</div></div>
+      <div style={{...c.card,background:"#1e2536",borderColor:"#475569"}}><div style={{...c.lbl,color:"#94a3b8"}}>Ref. ant.</div><div style={{...c.big,fontSize:20,color:"#94a3b8"}}>{cap(dayName(fechaRef))}</div><div style={c.sub}>{fmtDate(fechaRef)}</div><div style={{...c.sub,color:"#64748b",fontSize:10,marginTop:2}}>{critLabel(criterio)}</div></div>
     </div>
 
     <div style={{...c.card,marginBottom:12}}>
@@ -1021,12 +1043,13 @@ function Metricas({data,fecha,auth,c}){
   </>);
 }
 
-function Clima({data,c}){
+function Clima({data,criterio,c}){
   const fechaRef = data.fechaRef;
   return (<>
     <div style={{...c.card,marginBottom:12,background:"#1e2536",borderColor:"#475569",display:"flex",alignItems:"baseline",gap:10,flexWrap:"wrap"}}>
       <div style={{...c.lbl,color:"#94a3b8"}}>Día de referencia (año anterior)</div>
       <div style={{fontSize:24,fontWeight:800,color:"#f1f5f9"}}>{cap(dayName(fechaRef))} {fmtDate(fechaRef)}</div>
+      <div style={{fontSize:11,color:"#64748b"}}>{critLabel(criterio)}</div>
     </div>
     <div style={{display:"grid",gridTemplateColumns:"repeat(auto-fit,minmax(130px,1fr))",gap:10}}>
       {Object.keys(CIUDADES).map(nombre=>(
